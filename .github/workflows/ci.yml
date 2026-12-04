@@ -1,0 +1,33 @@
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  check-format:
+    name: Check format
+    runs-on: windows-2022
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+      - name: Install Rust
+        run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+      - name: Install rustfmt
+        run: rustup component add rustfmt --toolchain stable-x86_64-pc-windows-msvc
+      - name: Check format
+        run: cargo +stable-x86_64-pc-windows-msvc fmt --all -- --check
+
+  build-editor:
+    name: Build editor
+    runs-on: windows-2022
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+      - name: Install Rust
+        run: rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+      - name: Build editor
+        run: cargo +stable-x86_64-pc-windows-msvc build --locked
