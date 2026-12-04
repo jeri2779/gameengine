@@ -5,5 +5,5 @@ fn print_start() {
 }
 
 fn main() {
-    print_missing();
+    print_start();
 }
