@@ -1,9 +1,7 @@
-const START_MESSAGE: &str = "Game editor started.";
+#![windows_subsystem = "windows"]
 
-fn print_start() {
-    println!("{START_MESSAGE}");
-}
+mod window_app;
 
 fn main() {
-    print_start();
+    window_app::run_editor();
 }
