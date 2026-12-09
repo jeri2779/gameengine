@@ -4,4 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-winit = "=0.30.13"
+bevy = { version = "=0.19.1", default-features = false, features = ["3d"] }
+bevy_egui = { version = "=0.42.0", default-features = false, features = ["default_fonts", "render"] }
+transform-gizmo-bevy = "=0.11.0"

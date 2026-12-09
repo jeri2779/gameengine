@@ -1,49 +1,28 @@
-use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::window::{Window, WindowId};
+use bevy::prelude::*;
+use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
+use transform_gizmo_bevy::TransformGizmoPlugin;
 
-const WINDOW_TITLE: &str = "GameEngine";
-
-struct EngineApp {
-    window: Option<Window>,
-}
+use crate::{editor_ui, scene_view};
 
 pub fn run_editor() {
-    let loop_result = EventLoop::new();
-    let event_loop = loop_result.expect("Failed to create the event loop.");
-    let mut engine_app = EngineApp { window: None };
-    let run_result = event_loop.run_app(&mut engine_app);
-    run_result.expect("Failed to run the editor.");
-}
-
-fn create_window(event_loop: &ActiveEventLoop) -> Window {
-    let attributes = Window::default_attributes();
-    let attributes = attributes.with_title(WINDOW_TITLE);
-    let window_result = event_loop.create_window(attributes);
-    let window = window_result.expect("Failed to create the editor window.");
-    window
-}
-
-impl ApplicationHandler for EngineApp {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let has_window = self.window.is_some();
-        if has_window {
-            return;
-        }
-
-        let window = create_window(event_loop);
-        self.window = Some(window);
-    }
-
-    fn window_event(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        _window_id: WindowId,
-        event: WindowEvent,
-    ) {
-        if let WindowEvent::CloseRequested = event {
-            event_loop.exit();
-        }
-    }
+    let mut app = App::new();
+    let window = Window {
+        title: "GameEngine".to_owned(),
+        resolution: (1280, 800).into(),
+        ..default()
+    };
+    let window_plugin = WindowPlugin {
+        primary_window: Some(window),
+        ..default()
+    };
+    let plugins = DefaultPlugins.set(window_plugin);
+    app.add_plugins(plugins);
+    let egui_plugin = EguiPlugin::default();
+    app.add_plugins(egui_plugin);
+    app.add_plugins(TransformGizmoPlugin);
+    app.init_resource::<editor_ui::EditorState>();
+    app.add_systems(Startup, scene_view::setup_scene);
+    app.add_systems(EguiPrimaryContextPass, editor_ui::show_editor);
+    app.add_systems(Update, scene_view::draw_grid);
+    app.run();
 }
