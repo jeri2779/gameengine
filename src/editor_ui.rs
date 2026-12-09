@@ -41,8 +41,8 @@ pub fn show_editor(
     let context = contexts.ctx_mut()?;
     let mut ui = make_root(context);
     show_menu(&mut ui, &mut state);
-    show_hierarchy(&mut ui, &mut state, &objects);
-    show_inspector(&mut ui, &state, &mut objects);
+    show_objects(&mut ui, &mut state, &objects);
+    show_properties(&mut ui, &state, &mut objects);
     show_help(&mut ui);
     read_shortcuts(context, &mut state, &mut commands);
     set_gizmo(&state, &mut options);
@@ -74,7 +74,7 @@ fn show_menu(ui: &mut egui::Ui, state: &mut EditorState) {
         ui.horizontal(|ui| {
             ui.label("GameEngine");
             ui.separator();
-            ui.menu_button("GameObject", |ui| {
+            ui.menu_button("Create", |ui| {
                 show_create(ui, state, ObjectKind::Cube);
                 show_create(ui, state, ObjectKind::Sphere);
                 show_create(ui, state, ObjectKind::Plane);
@@ -104,16 +104,16 @@ fn show_create(ui: &mut egui::Ui, state: &mut EditorState, kind: ObjectKind) {
     }
 }
 
-fn show_hierarchy(
+fn show_objects(
     ui: &mut egui::Ui,
     state: &mut EditorState,
     objects: &Query<(Entity, &mut Name, &mut Transform, &ObjectKind)>,
 ) {
-    let panel = egui::Panel::left("hierarchy");
+    let panel = egui::Panel::left("objects");
     let panel = panel.default_size(PANEL_WIDTH);
     let panel = panel.resizable(true);
     panel.show(ui, |ui| {
-        ui.heading("Hierarchy");
+        ui.heading("Objects");
         ui.separator();
         ui.label("Untitled Scene");
         // The query contains the objects currently created by the user.
@@ -128,16 +128,16 @@ fn show_hierarchy(
     });
 }
 
-fn show_inspector(
+fn show_properties(
     ui: &mut egui::Ui,
     state: &EditorState,
     objects: &mut Query<(Entity, &mut Name, &mut Transform, &ObjectKind)>,
 ) {
-    let panel = egui::Panel::right("inspector");
+    let panel = egui::Panel::right("properties");
     let panel = panel.default_size(PANEL_WIDTH);
     let panel = panel.resizable(true);
     panel.show(ui, |ui| {
-        ui.heading("Inspector");
+        ui.heading("Properties");
         ui.separator();
         let Some(entity) = state.selected else {
             ui.label("Select an object to edit its Transform.");
