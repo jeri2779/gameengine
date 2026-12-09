@@ -1,12 +1,26 @@
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 use transform_gizmo_bevy::{GizmoDragStarted, GizmoDragging, GizmoTarget};
 
 use crate::editor_ui::{EditTool, EditorState};
+use crate::scene_view::SceneCamera;
 
 const OBJECT_COLOR: Color = Color::srgb(0.65, 0.69, 0.74);
 const EMPTY_RADIUS: f32 = 0.12;
 const SELECT_COLOR: Color = Color::srgb(1.0, 0.55, 0.1);
+
+#[derive(Resource, Default)]
+pub struct ObjectDrag {
+    active_drag: Option<DragPlane>,
+}
+
+struct DragPlane {
+    entity: Entity,
+    plane_point: Vec3,
+    plane_normal: Dir3,
+    grab_offset: Vec3,
+}
 
 #[derive(Component, Clone, Copy)]
 pub enum ObjectKind {
@@ -53,8 +67,80 @@ pub fn create_object(
         Transform::default(),
     ));
     object.observe(select_object);
+    object.observe(start_drag);
     let entity = object.id();
     state.selected = Some(entity);
+}
+
+fn start_drag(
+    event: On<Pointer<Press>>,
+    state: Res<EditorState>,
+    mut drag: ResMut<ObjectDrag>,
+    objects: Query<&Transform, With<ObjectKind>>,
+    camera: Single<&GlobalTransform, With<SceneCamera>>,
+) {
+    if event.button != PointerButton::Primary || !state.scene_hovered {
+        return;
+    }
+    let navigating = matches!(state.edit_tool, EditTool::Orbit | EditTool::Pan);
+    if navigating {
+        return;
+    }
+    let Some(plane_point) = event.hit.position else {
+        return;
+    };
+    let Ok(transform) = objects.get(event.entity) else {
+        return;
+    };
+    let plane_normal = camera.forward();
+    let grab_offset = transform.translation - plane_point;
+    drag.active_drag = Some(DragPlane {
+        entity: event.entity,
+        plane_point,
+        plane_normal,
+        grab_offset,
+    });
+}
+
+pub fn drag_object(
+    mouse: Res<ButtonInput<MouseButton>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform), With<SceneCamera>>,
+    mut drag: ResMut<ObjectDrag>,
+    mut objects: Query<&mut Transform, With<ObjectKind>>,
+) {
+    update_drag(&mouse, &window, *camera, &mut drag, &mut objects);
+}
+
+fn update_drag(
+    mouse: &ButtonInput<MouseButton>,
+    window: &Window,
+    camera: (&Camera, &GlobalTransform),
+    drag: &mut ObjectDrag,
+    objects: &mut Query<&mut Transform, With<ObjectKind>>,
+) {
+    if !mouse.pressed(MouseButton::Left) {
+        drag.active_drag = None;
+        return;
+    }
+    let Some(active) = &drag.active_drag else {
+        return;
+    };
+    let Some(cursor) = window.cursor_position() else {
+        return;
+    };
+    let Ok(ray) = camera.0.viewport_to_world(camera.1, cursor) else {
+        return;
+    };
+    let plane = InfinitePlane3d::new(active.plane_normal);
+    let Some(distance) = ray.intersect_plane(active.plane_point, plane) else {
+        return;
+    };
+    let Ok(mut transform) = objects.get_mut(active.entity) else {
+        return;
+    };
+    let point = ray.get_point(distance);
+    transform.translation = point + active.grab_offset;
 }
 
 fn make_mesh(kind: ObjectKind) -> Mesh {
@@ -133,10 +219,14 @@ pub fn sync_targets(
 
 pub fn send_gizmo(
     state: Res<EditorState>,
+    drag: Res<ObjectDrag>,
     mouse: Res<ButtonInput<MouseButton>>,
     mut started: MessageWriter<GizmoDragStarted>,
     mut dragging: MessageWriter<GizmoDragging>,
 ) {
+    if drag.active_drag.is_some() {
+        return;
+    }
     let navigating = matches!(state.edit_tool, EditTool::Orbit | EditTool::Pan);
     if navigating {
         return;

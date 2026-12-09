@@ -251,7 +251,7 @@ fn show_help(ui: &mut egui::Ui) {
         ui.label(
             "WASD: move view | Alt: faster | 1/2/3: move/rotate/scale | Scale ring: uniform size",
         );
-        ui.label("Orbit / Pan tool: left drag | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove");
+        ui.label("Object: left drag | Orbit / Pan tool: left drag | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove");
     });
 }
 
