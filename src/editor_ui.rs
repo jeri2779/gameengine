@@ -9,6 +9,7 @@ use crate::scene_view::SceneCamera;
 
 const PANEL_WIDTH: f32 = 240.0;
 const NUMBER_SPEED: f32 = 0.1;
+const MENU_DISTANCE: f32 = 5.0;
 
 #[derive(Default, PartialEq, Clone, Copy)]
 pub enum EditTool {
@@ -28,6 +29,8 @@ pub struct EditorState {
     pub scene_hovered: bool,
     pub keyboard_busy: bool,
     pub edit_tool: EditTool,
+    menu_origin: Option<egui::Pos2>,
+    menu_moved: bool,
 }
 
 pub fn show_editor(
@@ -52,7 +55,11 @@ pub fn show_editor(
     state.scene_rect = Some(scene_rect);
     let pointer = context.pointer_hover_pos();
     let over_scene = pointer.is_some_and(|position| scene_rect.contains(position));
-    state.scene_hovered = over_scene && !context.egui_wants_pointer_input();
+    let popup_open = egui::Popup::is_any_open(context);
+    state.scene_hovered = over_scene && !context.egui_wants_pointer_input() && !popup_open;
+    show_context(context, &mut state, &mut commands);
+    let popup_open = egui::Popup::is_any_open(context);
+    state.scene_hovered &= !popup_open;
     let scale = context.pixels_per_point();
     let viewport = make_viewport(scene_rect, scale, &window);
     camera.viewport = Some(viewport);
@@ -104,6 +111,67 @@ fn show_create(ui: &mut egui::Ui, state: &mut EditorState, kind: ObjectKind) {
         state.create_kind = Some(kind);
         ui.close();
     }
+}
+
+fn show_context(context: &egui::Context, state: &mut EditorState, commands: &mut Commands) {
+    let id = egui::Id::new("scene_menu");
+    let open_command = read_menu(context, state);
+    let context_copy = context.clone();
+    let anchor = egui::PopupAnchor::PointerFixed;
+    let layer = egui::LayerId::background();
+    let popup = egui::Popup::new(id, context_copy, anchor, layer);
+    let popup = popup.open_memory(open_command);
+    let popup = popup.kind(egui::PopupKind::Menu);
+    let layout = egui::Layout::top_down_justified(egui::Align::Min);
+    let popup = popup.layout(layout);
+    popup.show(|ui| {
+        ui.label("Create");
+        show_create(ui, state, ObjectKind::Cube);
+        show_create(ui, state, ObjectKind::Sphere);
+        show_create(ui, state, ObjectKind::Plane);
+        show_create(ui, state, ObjectKind::Empty);
+        ui.separator();
+        let selected = state.selected.is_some();
+        let button = egui::Button::new("Delete selected");
+        let response = ui.add_enabled(selected, button);
+        if response.clicked() {
+            delete_object(state, commands);
+            ui.close();
+        }
+    });
+}
+
+fn read_menu(context: &egui::Context, state: &mut EditorState) -> Option<egui::SetOpenCommand> {
+    let (position, pressed, released) = context.input(|input| {
+        let pointer = &input.pointer;
+        let position = pointer.interact_pos();
+        let pressed = pointer.button_pressed(egui::PointerButton::Secondary);
+        let released = pointer.button_released(egui::PointerButton::Secondary);
+        (position, pressed, released)
+    });
+    if pressed {
+        state.menu_origin = None;
+        state.menu_moved = false;
+        if state.scene_hovered {
+            state.menu_origin = position;
+        }
+    }
+    let Some(origin) = state.menu_origin else {
+        return None;
+    };
+    let Some(position) = position else {
+        return None;
+    };
+    let distance = origin.distance(position);
+    state.menu_moved |= distance > MENU_DISTANCE;
+    if released {
+        state.menu_origin = None;
+        if !state.menu_moved && state.scene_hovered {
+            let command = egui::SetOpenCommand::Bool(true);
+            return Some(command);
+        }
+    }
+    None
 }
 
 fn show_objects(
@@ -235,10 +303,14 @@ fn read_shortcuts(context: &egui::Context, state: &mut EditorState, commands: &m
         state.edit_tool = EditTool::Scale;
     }
     if delete_key {
-        if let Some(entity) = state.selected.take() {
-            let mut object = commands.entity(entity);
-            object.despawn();
-        }
+        delete_object(state, commands);
+    }
+}
+
+fn delete_object(state: &mut EditorState, commands: &mut Commands) {
+    if let Some(entity) = state.selected.take() {
+        let mut object = commands.entity(entity);
+        object.despawn();
     }
 }
 
@@ -259,7 +331,7 @@ fn show_help(ui: &mut egui::Ui) {
             "Hold right + WASD: move view | Q/E: down/up | Alt or Shift: faster",
         );
         ui.label("1/2/3 or W/E/R without right: move/rotate/scale | Scale ring: uniform size");
-        ui.label("Object: left drag | Orbit / Pan tool: left drag | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove");
+        ui.label("Object: left drag | Orbit / Pan tool: left drag | Right click: menu | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove");
     });
 }
 
