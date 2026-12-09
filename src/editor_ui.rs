@@ -2,11 +2,21 @@ use bevy::camera::Viewport;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use bevy_egui::{EguiContexts, egui};
+use transform_gizmo_bevy::{GizmoMode, GizmoOptions, config::GizmoModeKind};
 
 use crate::scene_data::ObjectKind;
 use crate::scene_view::SceneCamera;
 
 const PANEL_WIDTH: f32 = 240.0;
+const NUMBER_SPEED: f32 = 0.1;
+
+#[derive(Default, PartialEq, Clone, Copy)]
+pub enum EditTool {
+    #[default]
+    Move,
+    Rotate,
+    Scale,
+}
 
 #[derive(Resource, Default)]
 pub struct EditorState {
@@ -14,6 +24,7 @@ pub struct EditorState {
     pub selected: Option<Entity>,
     pub create_kind: Option<ObjectKind>,
     pub scene_hovered: bool,
+    pub edit_tool: EditTool,
 }
 
 pub fn show_editor(
@@ -21,14 +32,18 @@ pub fn show_editor(
     mut state: ResMut<EditorState>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut camera: Single<&mut Camera, With<SceneCamera>>,
-    objects: Query<(Entity, &Name), With<ObjectKind>>,
+    mut objects: Query<(Entity, &mut Name, &mut Transform, &ObjectKind)>,
+    mut commands: Commands,
+    mut options: ResMut<GizmoOptions>,
 ) -> Result {
     let context = contexts.ctx_mut()?;
     let mut ui = make_root(context);
     show_menu(&mut ui, &mut state);
     show_hierarchy(&mut ui, &mut state, &objects);
-    show_inspector(&mut ui);
+    show_inspector(&mut ui, &state, &mut objects);
     show_help(&mut ui);
+    read_shortcuts(context, &mut state, &mut commands);
+    set_gizmo(&state, &mut options);
     let scene_rect = ui.available_rect_before_wrap();
     state.scene_rect = Some(scene_rect);
     let pointer = context.pointer_hover_pos();
@@ -67,6 +82,10 @@ fn show_menu(ui: &mut egui::Ui, state: &mut EditorState) {
         ui.separator();
         ui.horizontal(|ui| {
             ui.label("Scene");
+            ui.separator();
+            ui.selectable_value(&mut state.edit_tool, EditTool::Move, "Move [W]");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Rotate, "Rotate [E]");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Scale, "Scale [R]");
         });
     });
 }
@@ -83,7 +102,7 @@ fn show_create(ui: &mut egui::Ui, state: &mut EditorState, kind: ObjectKind) {
 fn show_hierarchy(
     ui: &mut egui::Ui,
     state: &mut EditorState,
-    objects: &Query<(Entity, &Name), With<ObjectKind>>,
+    objects: &Query<(Entity, &mut Name, &mut Transform, &ObjectKind)>,
 ) {
     let panel = egui::Panel::left("hierarchy");
     let panel = panel.default_size(PANEL_WIDTH);
@@ -93,7 +112,7 @@ fn show_hierarchy(
         ui.separator();
         ui.label("Untitled Scene");
         // The query contains the objects currently created by the user.
-        for (entity, name) in objects {
+        for (entity, name, _, _) in objects.iter() {
             let selected = state.selected == Some(entity);
             let label = name.as_str();
             let response = ui.selectable_label(selected, label);
@@ -104,21 +123,126 @@ fn show_hierarchy(
     });
 }
 
-fn show_inspector(ui: &mut egui::Ui) {
+fn show_inspector(
+    ui: &mut egui::Ui,
+    state: &EditorState,
+    objects: &mut Query<(Entity, &mut Name, &mut Transform, &ObjectKind)>,
+) {
     let panel = egui::Panel::right("inspector");
     let panel = panel.default_size(PANEL_WIDTH);
     let panel = panel.resizable(true);
     panel.show(ui, |ui| {
         ui.heading("Inspector");
         ui.separator();
-        ui.label("Select an object to edit its Transform.");
+        let Some(entity) = state.selected else {
+            ui.label("Select an object to edit its Transform.");
+            return;
+        };
+        let Ok((_, mut name, mut transform, kind)) = objects.get_mut(entity) else {
+            return;
+        };
+        let kind_label = kind.read_label();
+        ui.label(kind_label);
+        let label = name.as_str();
+        let mut name_text = label.to_owned();
+        ui.label("Name");
+        let response = ui.text_edit_singleline(&mut name_text);
+        if response.changed() {
+            name.set(name_text);
+        }
+        ui.separator();
+        ui.strong("Transform");
+        show_transform(ui, &mut transform);
     });
+}
+
+fn show_transform(ui: &mut egui::Ui, transform: &mut Transform) {
+    let mut position = transform.translation;
+    let position_changed = show_vector(ui, "Position", &mut position);
+    if position_changed {
+        transform.translation = position;
+    }
+    let (x, y, z) = transform.rotation.to_euler(EulerRot::XYZ);
+    let x = x.to_degrees();
+    let y = y.to_degrees();
+    let z = z.to_degrees();
+    let mut rotation = Vec3::new(x, y, z);
+    let rotation_changed = show_vector(ui, "Rotation", &mut rotation);
+    if rotation_changed {
+        let x = rotation.x.to_radians();
+        let y = rotation.y.to_radians();
+        let z = rotation.z.to_radians();
+        transform.rotation = Quat::from_euler(EulerRot::XYZ, x, y, z);
+    }
+    let mut scale = transform.scale;
+    let scale_changed = show_vector(ui, "Scale", &mut scale);
+    if scale_changed {
+        transform.scale = scale;
+    }
+}
+
+fn show_vector(ui: &mut egui::Ui, label: &str, value: &mut Vec3) -> bool {
+    ui.label(label);
+    let response = ui.horizontal(|ui| {
+        let x_changed = show_axis(ui, "X ", &mut value.x);
+        let y_changed = show_axis(ui, "Y ", &mut value.y);
+        let z_changed = show_axis(ui, "Z ", &mut value.z);
+        x_changed || y_changed || z_changed
+    });
+    response.inner
+}
+
+fn show_axis(ui: &mut egui::Ui, prefix: &str, value: &mut f32) -> bool {
+    let number = egui::DragValue::new(value);
+    let number = number.speed(NUMBER_SPEED);
+    let number = number.prefix(prefix);
+    let response = ui.add(number);
+    response.changed()
+}
+
+fn read_shortcuts(context: &egui::Context, state: &mut EditorState, commands: &mut Commands) {
+    if context.egui_wants_keyboard_input() {
+        return;
+    }
+    let (move_key, rotate_key, scale_key, delete_key) = context.input(|input| {
+        let move_key = input.key_pressed(egui::Key::W);
+        let rotate_key = input.key_pressed(egui::Key::E);
+        let scale_key = input.key_pressed(egui::Key::R);
+        let delete_key = input.key_pressed(egui::Key::Delete);
+        (move_key, rotate_key, scale_key, delete_key)
+    });
+    if move_key {
+        state.edit_tool = EditTool::Move;
+    }
+    if rotate_key {
+        state.edit_tool = EditTool::Rotate;
+    }
+    if scale_key {
+        state.edit_tool = EditTool::Scale;
+    }
+    if delete_key {
+        if let Some(entity) = state.selected.take() {
+            let mut object = commands.entity(entity);
+            object.despawn();
+        }
+    }
+}
+
+fn set_gizmo(state: &EditorState, options: &mut GizmoOptions) {
+    let kind = match state.edit_tool {
+        EditTool::Move => GizmoModeKind::Translate,
+        EditTool::Rotate => GizmoModeKind::Rotate,
+        EditTool::Scale => GizmoModeKind::Scale,
+    };
+    options.gizmo_modes = GizmoMode::all_from_kind(kind);
 }
 
 fn show_help(ui: &mut egui::Ui) {
     let panel = egui::Panel::bottom("help");
     panel.show(ui, |ui| {
-        ui.label("Scene | Right drag: orbit | Middle drag: pan | Wheel: zoom");
+        ui.label(
+            "Scene | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove object",
+        );
     });
 }
 

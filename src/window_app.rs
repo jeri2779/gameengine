@@ -27,5 +27,7 @@ pub fn run_editor() {
     app.add_systems(Update, scene_view::draw_grid);
     app.add_systems(Update, scene_data::create_object);
     app.add_systems(Update, scene_data::draw_selection);
+    app.add_systems(Update, scene_data::sync_targets);
+    app.add_systems(Update, scene_data::send_gizmo);
     app.run();
 }

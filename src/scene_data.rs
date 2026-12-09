@@ -1,5 +1,6 @@
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
+use transform_gizmo_bevy::{GizmoDragStarted, GizmoDragging, GizmoTarget};
 
 use crate::editor_ui::EditorState;
 
@@ -103,4 +104,41 @@ pub fn draw_selection(
     let mut outline = *transform;
     outline.scale *= extent;
     gizmos.cube(outline, SELECT_COLOR);
+}
+
+pub fn sync_targets(
+    mut commands: Commands,
+    state: Res<EditorState>,
+    objects: Query<(Entity, Has<GizmoTarget>), With<ObjectKind>>,
+) {
+    // This query changes whenever the user creates or deletes scene objects.
+    for (entity, has_target) in &objects {
+        let selected = state.selected == Some(entity);
+        if selected && !has_target {
+            let target = GizmoTarget::default();
+            let mut object = commands.entity(entity);
+            object.insert(target);
+        }
+        if !selected && has_target {
+            let mut object = commands.entity(entity);
+            object.remove::<GizmoTarget>();
+        }
+    }
+}
+
+pub fn send_gizmo(
+    state: Res<EditorState>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut started: MessageWriter<GizmoDragStarted>,
+    mut dragging: MessageWriter<GizmoDragging>,
+) {
+    if !state.scene_hovered {
+        return;
+    }
+    if mouse.just_pressed(MouseButton::Left) {
+        started.write_default();
+    }
+    if mouse.pressed(MouseButton::Left) {
+        dragging.write_default();
+    }
 }
