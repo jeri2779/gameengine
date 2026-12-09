@@ -2,7 +2,7 @@ use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 use transform_gizmo_bevy::{GizmoDragStarted, GizmoDragging, GizmoTarget};
 
-use crate::editor_ui::EditorState;
+use crate::editor_ui::{EditTool, EditorState};
 
 const OBJECT_COLOR: Color = Color::srgb(0.65, 0.69, 0.74);
 const EMPTY_RADIUS: f32 = 0.12;
@@ -80,6 +80,10 @@ fn make_mesh(kind: ObjectKind) -> Mesh {
 }
 
 fn select_object(event: On<Pointer<Press>>, mut state: ResMut<EditorState>) {
+    let navigating = matches!(state.edit_tool, EditTool::Orbit | EditTool::Pan);
+    if navigating {
+        return;
+    }
     if event.button == PointerButton::Primary && state.scene_hovered {
         state.selected = Some(event.entity);
     }
@@ -113,7 +117,8 @@ pub fn sync_targets(
 ) {
     // This query changes whenever the user creates or deletes scene objects.
     for (entity, has_target) in &objects {
-        let selected = state.selected == Some(entity);
+        let navigating = matches!(state.edit_tool, EditTool::Orbit | EditTool::Pan);
+        let selected = state.selected == Some(entity) && !navigating;
         if selected && !has_target {
             let target = GizmoTarget::default();
             let mut object = commands.entity(entity);
@@ -132,6 +137,10 @@ pub fn send_gizmo(
     mut started: MessageWriter<GizmoDragStarted>,
     mut dragging: MessageWriter<GizmoDragging>,
 ) {
+    let navigating = matches!(state.edit_tool, EditTool::Orbit | EditTool::Pan);
+    if navigating {
+        return;
+    }
     if !state.scene_hovered {
         return;
     }

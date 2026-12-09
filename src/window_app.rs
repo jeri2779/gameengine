@@ -22,6 +22,7 @@ pub fn run_editor() {
     app.add_plugins(TransformGizmoPlugin);
     app.add_plugins(MeshPickingPlugin);
     app.init_resource::<editor_ui::EditorState>();
+    app.init_resource::<scene_view::OrbitView>();
     app.add_systems(Startup, scene_view::setup_scene);
     app.add_systems(EguiPrimaryContextPass, editor_ui::show_editor);
     app.add_systems(Update, scene_view::draw_grid);
@@ -29,5 +30,6 @@ pub fn run_editor() {
     app.add_systems(Update, scene_data::draw_selection);
     app.add_systems(Update, scene_data::sync_targets);
     app.add_systems(Update, scene_data::send_gizmo);
+    app.add_systems(Update, scene_view::move_camera);
     app.run();
 }

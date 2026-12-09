@@ -1,10 +1,41 @@
 use bevy::camera::visibility::RenderLayers;
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
 use bevy_egui::{EguiGlobalSettings, PrimaryEguiContext};
 use transform_gizmo_bevy::GizmoCamera;
 
+use crate::editor_ui::{EditTool, EditorState};
+
 const GRID_EXTENT: i32 = 20;
 const GRID_COLOR: Color = Color::srgb(0.25, 0.27, 0.29);
+const ORBIT_SPEED: f32 = 0.008;
+const PAN_SPEED: f32 = 0.002;
+const ZOOM_SPEED: f32 = 0.12;
+const MIN_DISTANCE: f32 = 0.2;
+const MAX_DISTANCE: f32 = 200.0;
+const PITCH_LIMIT: f32 = 1.5;
+const START_DISTANCE: f32 = 10.0;
+const START_YAW: f32 = 0.65;
+const START_PITCH: f32 = 0.45;
+
+#[derive(Resource)]
+pub struct OrbitView {
+    focus_point: Vec3,
+    distance: f32,
+    yaw_angle: f32,
+    pitch_angle: f32,
+}
+
+impl Default for OrbitView {
+    fn default() -> Self {
+        Self {
+            focus_point: Vec3::ZERO,
+            distance: START_DISTANCE,
+            yaw_angle: START_YAW,
+            pitch_angle: START_PITCH,
+        }
+    }
+}
 
 #[derive(Component)]
 pub struct SceneCamera;
@@ -57,4 +88,59 @@ pub fn draw_grid(mut gizmos: Gizmos) {
     gizmos.line(Vec3::ZERO, axis_end, Color::srgb(0.65, 0.25, 0.25));
     let axis_end = Vec3::Z * GRID_EXTENT as f32;
     gizmos.line(Vec3::ZERO, axis_end, Color::srgb(0.25, 0.4, 0.65));
+}
+
+pub fn move_camera(
+    state: Res<EditorState>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
+    mut orbit: ResMut<OrbitView>,
+    mut camera: Single<&mut Transform, With<SceneCamera>>,
+) {
+    update_orbit(&state, &mouse, motion.delta, scroll.delta.y, &mut orbit);
+    let transform = make_camera(&orbit);
+    **camera = transform;
+}
+
+fn update_orbit(
+    state: &EditorState,
+    mouse: &ButtonInput<MouseButton>,
+    delta: Vec2,
+    scroll: f32,
+    orbit: &mut OrbitView,
+) {
+    if !state.scene_hovered {
+        return;
+    }
+    let left_drag = mouse.pressed(MouseButton::Left);
+    let orbit_drag =
+        mouse.pressed(MouseButton::Right) || (left_drag && state.edit_tool == EditTool::Orbit);
+    let pan_drag =
+        mouse.pressed(MouseButton::Middle) || (left_drag && state.edit_tool == EditTool::Pan);
+    if orbit_drag {
+        orbit.yaw_angle -= delta.x * ORBIT_SPEED;
+        let next_pitch = orbit.pitch_angle + delta.y * ORBIT_SPEED;
+        orbit.pitch_angle = next_pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
+    }
+    if pan_drag {
+        let rotation = Quat::from_euler(EulerRot::YXZ, orbit.yaw_angle, -orbit.pitch_angle, 0.0);
+        let right_axis = rotation * Vec3::X;
+        let up_axis = rotation * Vec3::Y;
+        let shift = -right_axis * delta.x + up_axis * delta.y;
+        let distance = orbit.distance;
+        orbit.focus_point += shift * distance * PAN_SPEED;
+    }
+    let zoom_factor = 1.0 - scroll * ZOOM_SPEED;
+    let distance = orbit.distance * zoom_factor;
+    orbit.distance = distance.clamp(MIN_DISTANCE, MAX_DISTANCE);
+}
+
+fn make_camera(orbit: &OrbitView) -> Transform {
+    let rotation = Quat::from_euler(EulerRot::YXZ, orbit.yaw_angle, -orbit.pitch_angle, 0.0);
+    let offset = Vec3::Z * orbit.distance;
+    let offset = rotation * offset;
+    let position = orbit.focus_point + offset;
+    let transform = Transform::from_translation(position);
+    transform.looking_at(orbit.focus_point, Vec3::Y)
 }

@@ -16,6 +16,8 @@ pub enum EditTool {
     Move,
     Rotate,
     Scale,
+    Orbit,
+    Pan,
 }
 
 #[derive(Resource, Default)]
@@ -86,6 +88,9 @@ fn show_menu(ui: &mut egui::Ui, state: &mut EditorState) {
             ui.selectable_value(&mut state.edit_tool, EditTool::Move, "Move [W]");
             ui.selectable_value(&mut state.edit_tool, EditTool::Rotate, "Rotate [E]");
             ui.selectable_value(&mut state.edit_tool, EditTool::Scale, "Scale [R]");
+            ui.separator();
+            ui.selectable_value(&mut state.edit_tool, EditTool::Orbit, "Orbit");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Pan, "Pan");
         });
     });
 }
@@ -233,6 +238,7 @@ fn set_gizmo(state: &EditorState, options: &mut GizmoOptions) {
         EditTool::Move => GizmoModeKind::Translate,
         EditTool::Rotate => GizmoModeKind::Rotate,
         EditTool::Scale => GizmoModeKind::Scale,
+        EditTool::Orbit | EditTool::Pan => GizmoModeKind::Translate,
     };
     options.gizmo_modes = GizmoMode::all_from_kind(kind);
 }
@@ -241,7 +247,7 @@ fn show_help(ui: &mut egui::Ui) {
     let panel = egui::Panel::bottom("help");
     panel.show(ui, |ui| {
         ui.label(
-            "Scene | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove object",
+            "Orbit / Pan tool: left drag | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove",
         );
     });
 }
