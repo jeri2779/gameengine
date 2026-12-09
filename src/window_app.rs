@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
 use transform_gizmo_bevy::TransformGizmoPlugin;
 
-use crate::{editor_ui, scene_view};
+use crate::{editor_ui, scene_data, scene_view};
 
 pub fn run_editor() {
     let mut app = App::new();
@@ -20,9 +20,12 @@ pub fn run_editor() {
     let egui_plugin = EguiPlugin::default();
     app.add_plugins(egui_plugin);
     app.add_plugins(TransformGizmoPlugin);
+    app.add_plugins(MeshPickingPlugin);
     app.init_resource::<editor_ui::EditorState>();
     app.add_systems(Startup, scene_view::setup_scene);
     app.add_systems(EguiPrimaryContextPass, editor_ui::show_editor);
     app.add_systems(Update, scene_view::draw_grid);
+    app.add_systems(Update, scene_data::create_object);
+    app.add_systems(Update, scene_data::draw_selection);
     app.run();
 }
