@@ -1,5 +1,8 @@
 #![windows_subsystem = "windows"]
 
+mod editor_ui;
+mod scene_data;
+mod scene_view;
 mod window_app;
 
 fn main() {
