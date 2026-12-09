@@ -104,7 +104,7 @@ pub fn move_camera(
 ) {
     update_orbit(&state, &mouse, motion.delta, scroll.delta.y, &mut orbit);
     let elapsed = time.delta_secs();
-    let shift = read_movement(&state, &keys, &orbit, elapsed);
+    let shift = read_movement(&state, &keys, &mouse, &orbit, elapsed);
     orbit.focus_point += shift;
     let transform = make_camera(&orbit);
     **camera = transform;
@@ -113,10 +113,14 @@ pub fn move_camera(
 fn read_movement(
     state: &EditorState,
     keys: &ButtonInput<KeyCode>,
+    mouse: &ButtonInput<MouseButton>,
     orbit: &OrbitView,
     elapsed: f32,
 ) -> Vec3 {
     if !state.scene_hovered || state.keyboard_busy {
+        return Vec3::ZERO;
+    }
+    if !mouse.pressed(MouseButton::Right) {
         return Vec3::ZERO;
     }
     let mut direction = Vec3::ZERO;
@@ -132,11 +136,22 @@ fn read_movement(
     if keys.pressed(KeyCode::KeyD) {
         direction.x += 1.0;
     }
-    let direction = direction.normalize_or_zero();
     let rotation = Quat::from_euler(EulerRot::YXZ, orbit.yaw_angle, -orbit.pitch_angle, 0.0);
-    let direction = rotation * direction;
+    let mut direction = rotation * direction;
+    if keys.pressed(KeyCode::KeyQ) {
+        direction.y -= 1.0;
+    }
+    if keys.pressed(KeyCode::KeyE) {
+        direction.y += 1.0;
+    }
+    let direction = direction.normalize_or_zero();
     let mut speed = MOVE_SPEED;
-    let fast_keys = [KeyCode::AltLeft, KeyCode::AltRight];
+    let fast_keys = [
+        KeyCode::AltLeft,
+        KeyCode::AltRight,
+        KeyCode::ShiftLeft,
+        KeyCode::ShiftRight,
+    ];
     if keys.any_pressed(fast_keys) {
         speed *= FAST_FACTOR;
     }

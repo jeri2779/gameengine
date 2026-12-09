@@ -87,9 +87,9 @@ fn show_menu(ui: &mut egui::Ui, state: &mut EditorState) {
         ui.horizontal(|ui| {
             ui.label("Scene");
             ui.separator();
-            ui.selectable_value(&mut state.edit_tool, EditTool::Move, "Move [1]");
-            ui.selectable_value(&mut state.edit_tool, EditTool::Rotate, "Rotate [2]");
-            ui.selectable_value(&mut state.edit_tool, EditTool::Scale, "Scale [3]");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Move, "Move [1/W]");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Rotate, "Rotate [2/E]");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Scale, "Scale [3/R]");
             ui.separator();
             ui.selectable_value(&mut state.edit_tool, EditTool::Orbit, "Orbit");
             ui.selectable_value(&mut state.edit_tool, EditTool::Pan, "Pan");
@@ -212,9 +212,16 @@ fn read_shortcuts(context: &egui::Context, state: &mut EditorState, commands: &m
         return;
     }
     let (move_key, rotate_key, scale_key, delete_key) = context.input(|input| {
+        let navigating = input.pointer.button_down(egui::PointerButton::Secondary);
         let move_key = input.key_pressed(egui::Key::Num1);
+        let move_alt = input.key_pressed(egui::Key::W);
+        let move_key = move_key || (!navigating && move_alt);
         let rotate_key = input.key_pressed(egui::Key::Num2);
+        let rotate_alt = input.key_pressed(egui::Key::E);
+        let rotate_key = rotate_key || (!navigating && rotate_alt);
         let scale_key = input.key_pressed(egui::Key::Num3);
+        let scale_alt = input.key_pressed(egui::Key::R);
+        let scale_key = scale_key || (!navigating && scale_alt);
         let delete_key = input.key_pressed(egui::Key::Delete);
         (move_key, rotate_key, scale_key, delete_key)
     });
@@ -249,8 +256,9 @@ fn show_help(ui: &mut egui::Ui) {
     let panel = egui::Panel::bottom("help");
     panel.show(ui, |ui| {
         ui.label(
-            "WASD: move view | Alt: faster | 1/2/3: move/rotate/scale | Scale ring: uniform size",
+            "Hold right + WASD: move view | Q/E: down/up | Alt or Shift: faster",
         );
+        ui.label("1/2/3 or W/E/R without right: move/rotate/scale | Scale ring: uniform size");
         ui.label("Object: left drag | Orbit / Pan tool: left drag | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove");
     });
 }
