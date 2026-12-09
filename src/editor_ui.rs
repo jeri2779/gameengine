@@ -26,6 +26,7 @@ pub struct EditorState {
     pub selected: Option<Entity>,
     pub create_kind: Option<ObjectKind>,
     pub scene_hovered: bool,
+    pub keyboard_busy: bool,
     pub edit_tool: EditTool,
 }
 
@@ -45,6 +46,7 @@ pub fn show_editor(
     show_properties(&mut ui, &state, &mut objects);
     show_help(&mut ui);
     read_shortcuts(context, &mut state, &mut commands);
+    state.keyboard_busy = context.egui_wants_keyboard_input();
     set_gizmo(&state, &mut options);
     let scene_rect = ui.available_rect_before_wrap();
     state.scene_rect = Some(scene_rect);
@@ -85,9 +87,9 @@ fn show_menu(ui: &mut egui::Ui, state: &mut EditorState) {
         ui.horizontal(|ui| {
             ui.label("Scene");
             ui.separator();
-            ui.selectable_value(&mut state.edit_tool, EditTool::Move, "Move [W]");
-            ui.selectable_value(&mut state.edit_tool, EditTool::Rotate, "Rotate [E]");
-            ui.selectable_value(&mut state.edit_tool, EditTool::Scale, "Scale [R]");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Move, "Move [1]");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Rotate, "Rotate [2]");
+            ui.selectable_value(&mut state.edit_tool, EditTool::Scale, "Scale [3]");
             ui.separator();
             ui.selectable_value(&mut state.edit_tool, EditTool::Orbit, "Orbit");
             ui.selectable_value(&mut state.edit_tool, EditTool::Pan, "Pan");
@@ -210,9 +212,9 @@ fn read_shortcuts(context: &egui::Context, state: &mut EditorState, commands: &m
         return;
     }
     let (move_key, rotate_key, scale_key, delete_key) = context.input(|input| {
-        let move_key = input.key_pressed(egui::Key::W);
-        let rotate_key = input.key_pressed(egui::Key::E);
-        let scale_key = input.key_pressed(egui::Key::R);
+        let move_key = input.key_pressed(egui::Key::Num1);
+        let rotate_key = input.key_pressed(egui::Key::Num2);
+        let scale_key = input.key_pressed(egui::Key::Num3);
         let delete_key = input.key_pressed(egui::Key::Delete);
         (move_key, rotate_key, scale_key, delete_key)
     });
@@ -247,8 +249,9 @@ fn show_help(ui: &mut egui::Ui) {
     let panel = egui::Panel::bottom("help");
     panel.show(ui, |ui| {
         ui.label(
-            "Orbit / Pan tool: left drag | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove",
+            "WASD: move view | Alt: faster | 1/2/3: move/rotate/scale | Scale ring: uniform size",
         );
+        ui.label("Orbit / Pan tool: left drag | Right drag: orbit | Middle drag: pan | Wheel: zoom | Delete: remove");
     });
 }
 

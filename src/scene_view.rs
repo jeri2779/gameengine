@@ -17,6 +17,8 @@ const PITCH_LIMIT: f32 = 1.5;
 const START_DISTANCE: f32 = 10.0;
 const START_YAW: f32 = 0.65;
 const START_PITCH: f32 = 0.45;
+const MOVE_SPEED: f32 = 5.0;
+const FAST_FACTOR: f32 = 3.0;
 
 #[derive(Resource)]
 pub struct OrbitView {
@@ -92,6 +94,8 @@ pub fn draw_grid(mut gizmos: Gizmos) {
 
 pub fn move_camera(
     state: Res<EditorState>,
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
@@ -99,8 +103,44 @@ pub fn move_camera(
     mut camera: Single<&mut Transform, With<SceneCamera>>,
 ) {
     update_orbit(&state, &mouse, motion.delta, scroll.delta.y, &mut orbit);
+    let elapsed = time.delta_secs();
+    let shift = read_movement(&state, &keys, &orbit, elapsed);
+    orbit.focus_point += shift;
     let transform = make_camera(&orbit);
     **camera = transform;
+}
+
+fn read_movement(
+    state: &EditorState,
+    keys: &ButtonInput<KeyCode>,
+    orbit: &OrbitView,
+    elapsed: f32,
+) -> Vec3 {
+    if !state.scene_hovered || state.keyboard_busy {
+        return Vec3::ZERO;
+    }
+    let mut direction = Vec3::ZERO;
+    if keys.pressed(KeyCode::KeyW) {
+        direction.z -= 1.0;
+    }
+    if keys.pressed(KeyCode::KeyS) {
+        direction.z += 1.0;
+    }
+    if keys.pressed(KeyCode::KeyA) {
+        direction.x -= 1.0;
+    }
+    if keys.pressed(KeyCode::KeyD) {
+        direction.x += 1.0;
+    }
+    let direction = direction.normalize_or_zero();
+    let rotation = Quat::from_euler(EulerRot::YXZ, orbit.yaw_angle, -orbit.pitch_angle, 0.0);
+    let direction = rotation * direction;
+    let mut speed = MOVE_SPEED;
+    let fast_keys = [KeyCode::AltLeft, KeyCode::AltRight];
+    if keys.any_pressed(fast_keys) {
+        speed *= FAST_FACTOR;
+    }
+    direction * speed * elapsed
 }
 
 fn update_orbit(
