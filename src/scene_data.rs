@@ -1,6 +1,7 @@
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
+use serde::{Deserialize, Serialize};
 use transform_gizmo_bevy::{GizmoDragStarted, GizmoDragging, GizmoTarget};
 
 use crate::editor_ui::{EditTool, EditorState};
@@ -22,7 +23,7 @@ struct DragPlane {
     grab_offset: Vec3,
 }
 
-#[derive(Component, Clone, Copy)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ObjectKind {
     Cube,
     Sphere,
@@ -50,6 +51,28 @@ pub fn create_object(
     let Some(kind) = state.create_kind.take() else {
         return;
     };
+    let label = kind.read_label();
+    let name = Name::new(label);
+    let transform = Transform::default();
+    let entity = spawn_object(
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        name,
+        kind,
+        transform,
+    );
+    state.selected = Some(entity);
+}
+
+pub fn spawn_object(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    name: Name,
+    kind: ObjectKind,
+    transform: Transform,
+) -> Entity {
     let mesh = make_mesh(kind);
     let mesh_handle = meshes.add(mesh);
     let material = StandardMaterial {
@@ -57,19 +80,17 @@ pub fn create_object(
         ..default()
     };
     let material_handle = materials.add(material);
-    let label = kind.read_label();
-    let name = Name::new(label);
     let mut object = commands.spawn((
         name,
         kind,
         Mesh3d(mesh_handle),
         MeshMaterial3d(material_handle),
-        Transform::default(),
+        transform,
     ));
     object.observe(select_object);
     object.observe(start_drag);
     let entity = object.id();
-    state.selected = Some(entity);
+    entity
 }
 
 fn start_drag(

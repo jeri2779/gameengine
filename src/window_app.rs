@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
 use transform_gizmo_bevy::TransformGizmoPlugin;
 
-use crate::{editor_ui, scene_data, scene_view};
+use crate::{editor_ui, scene_data, scene_file, scene_view};
 
 pub fn run_editor() {
     let mut app = App::new();
@@ -13,6 +13,7 @@ pub fn run_editor() {
     };
     let window_plugin = WindowPlugin {
         primary_window: Some(window),
+        close_when_requested: false,
         ..default()
     };
     let plugins = DefaultPlugins.set(window_plugin);
@@ -24,8 +25,16 @@ pub fn run_editor() {
     app.init_resource::<editor_ui::EditorState>();
     app.init_resource::<scene_view::OrbitView>();
     app.init_resource::<scene_data::ObjectDrag>();
+    app.init_resource::<scene_file::SceneFiles>();
     app.add_systems(Startup, scene_view::setup_scene);
-    app.add_systems(EguiPrimaryContextPass, editor_ui::show_editor);
+    let file_systems = (
+        editor_ui::show_editor,
+        scene_file::update_files,
+        scene_file::update_title,
+    );
+    let file_systems = file_systems.chain();
+    app.add_systems(EguiPrimaryContextPass, file_systems);
+    app.add_systems(Update, scene_file::read_close);
     app.add_systems(Update, scene_view::draw_grid);
     app.add_systems(Update, scene_data::create_object);
     app.add_systems(Update, scene_data::draw_selection);

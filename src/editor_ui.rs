@@ -5,6 +5,7 @@ use bevy_egui::{EguiContexts, egui};
 use transform_gizmo_bevy::{GizmoMode, GizmoOptions, config::GizmoModeKind};
 
 use crate::scene_data::ObjectKind;
+use crate::scene_file::{SceneFiles, show_file_menu, show_file_ui};
 use crate::scene_view::SceneCamera;
 
 const PANEL_WIDTH: f32 = 240.0;
@@ -41,14 +42,17 @@ pub fn show_editor(
     mut objects: Query<(Entity, &mut Name, &mut Transform, &ObjectKind)>,
     mut commands: Commands,
     mut options: ResMut<GizmoOptions>,
+    mut files: ResMut<SceneFiles>,
 ) -> Result {
     let context = contexts.ctx_mut()?;
     let mut ui = make_root(context);
-    show_menu(&mut ui, &mut state);
-    show_objects(&mut ui, &mut state, &objects);
+    show_menu(&mut ui, &mut state, &mut files);
+    show_objects(&mut ui, &mut state, &objects, &files);
     show_properties(&mut ui, &state, &mut objects);
     show_help(&mut ui);
-    read_shortcuts(context, &mut state, &mut commands);
+    show_file_ui(context, &mut files);
+    let blocked = files.is_blocked();
+    read_shortcuts(context, &mut state, &mut commands, blocked);
     state.keyboard_busy = context.egui_wants_keyboard_input();
     set_gizmo(&state, &mut options);
     let scene_rect = ui.available_rect_before_wrap();
@@ -56,7 +60,8 @@ pub fn show_editor(
     let pointer = context.pointer_hover_pos();
     let over_scene = pointer.is_some_and(|position| scene_rect.contains(position));
     let popup_open = egui::Popup::is_any_open(context);
-    state.scene_hovered = over_scene && !context.egui_wants_pointer_input() && !popup_open;
+    state.scene_hovered =
+        over_scene && !context.egui_wants_pointer_input() && !popup_open && !blocked;
     show_context(context, &mut state, &mut commands);
     let popup_open = egui::Popup::is_any_open(context);
     state.scene_hovered &= !popup_open;
@@ -77,12 +82,13 @@ fn make_root(context: &egui::Context) -> egui::Ui {
     egui::Ui::new(context_copy, id, builder)
 }
 
-fn show_menu(ui: &mut egui::Ui, state: &mut EditorState) {
+fn show_menu(ui: &mut egui::Ui, state: &mut EditorState, files: &mut SceneFiles) {
     let panel = egui::Panel::top("menu");
     panel.show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label("GameEngine");
             ui.separator();
+            show_file_menu(ui, files);
             ui.menu_button("Create", |ui| {
                 show_create(ui, state, ObjectKind::Cube);
                 show_create(ui, state, ObjectKind::Sphere);
@@ -178,6 +184,7 @@ fn show_objects(
     ui: &mut egui::Ui,
     state: &mut EditorState,
     objects: &Query<(Entity, &mut Name, &mut Transform, &ObjectKind)>,
+    files: &SceneFiles,
 ) {
     let panel = egui::Panel::left("objects");
     let panel = panel.default_size(PANEL_WIDTH);
@@ -185,7 +192,8 @@ fn show_objects(
     panel.show(ui, |ui| {
         ui.heading("Objects");
         ui.separator();
-        ui.label("Untitled Scene");
+        let name = files.read_name();
+        ui.label(name);
         // The query contains the objects currently created by the user.
         for (entity, name, _, _) in objects.iter() {
             let selected = state.selected == Some(entity);
@@ -275,8 +283,13 @@ fn show_axis(ui: &mut egui::Ui, prefix: &str, value: &mut f32) -> bool {
     response.changed()
 }
 
-fn read_shortcuts(context: &egui::Context, state: &mut EditorState, commands: &mut Commands) {
-    if context.egui_wants_keyboard_input() {
+fn read_shortcuts(
+    context: &egui::Context,
+    state: &mut EditorState,
+    commands: &mut Commands,
+    blocked: bool,
+) {
+    if blocked || context.egui_wants_keyboard_input() {
         return;
     }
     let (move_key, rotate_key, scale_key, delete_key) = context.input(|input| {
