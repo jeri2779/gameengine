@@ -435,3 +435,6 @@ fn restore_scene(world: &mut World, scene: &SceneFile) {
 pub fn update_title(files: Res<SceneFiles>, mut window: Single<&mut Window, With<PrimaryWindow>>) {
     window.title = files.read_title();
 }
+
+#[cfg(test)]
+mod tests;
