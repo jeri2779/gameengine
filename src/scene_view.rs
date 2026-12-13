@@ -169,14 +169,21 @@ fn update_orbit(
         return;
     }
     let left_drag = mouse.pressed(MouseButton::Left);
-    let orbit_drag =
-        mouse.pressed(MouseButton::Right) || (left_drag && state.edit_tool == EditTool::Orbit);
+    let view_drag = mouse.pressed(MouseButton::Right);
+    let orbit_drag = left_drag && state.edit_tool == EditTool::Orbit;
     let pan_drag =
         mouse.pressed(MouseButton::Middle) || (left_drag && state.edit_tool == EditTool::Pan);
-    if orbit_drag {
+    if view_drag || orbit_drag {
+        let position = make_camera(orbit).translation;
         orbit.yaw_angle -= delta.x * ORBIT_SPEED;
         let next_pitch = orbit.pitch_angle + delta.y * ORBIT_SPEED;
         orbit.pitch_angle = next_pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        if view_drag {
+            let rotation =
+                Quat::from_euler(EulerRot::YXZ, orbit.yaw_angle, -orbit.pitch_angle, 0.0);
+            let offset = rotation * Vec3::Z * orbit.distance;
+            orbit.focus_point = position - offset;
+        }
     }
     if pan_drag {
         let rotation = Quat::from_euler(EulerRot::YXZ, orbit.yaw_angle, -orbit.pitch_angle, 0.0);
