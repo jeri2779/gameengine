@@ -19,6 +19,7 @@ const START_YAW: f32 = 0.65;
 const START_PITCH: f32 = 0.45;
 const MOVE_SPEED: f32 = 5.0;
 const FAST_FACTOR: f32 = 3.0;
+const GAME_EYE: Vec3 = Vec3::new(0.0, 2.0, 8.0);
 
 #[derive(Resource)]
 pub struct OrbitView {
@@ -36,6 +37,19 @@ impl Default for OrbitView {
             yaw_angle: START_YAW,
             pitch_angle: START_PITCH,
         }
+    }
+}
+
+#[derive(Resource)]
+pub struct GameView {
+    transform: Transform,
+}
+
+impl Default for GameView {
+    fn default() -> Self {
+        let transform = Transform::from_translation(GAME_EYE);
+        let transform = transform.looking_at(Vec3::ZERO, Vec3::Y);
+        Self { transform }
     }
 }
 
@@ -108,6 +122,53 @@ pub fn move_camera(
     orbit.focus_point += shift;
     let transform = make_camera(&orbit);
     **camera = transform;
+}
+
+pub fn move_game(
+    state: Res<EditorState>,
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    mut game: ResMut<GameView>,
+    mut camera: Single<&mut Transform, With<SceneCamera>>,
+) {
+    let elapsed = time.delta_secs();
+    let shift = read_game_move(&state, &keys, &game.transform, elapsed);
+    game.transform.translation += shift;
+    **camera = game.transform;
+}
+
+fn read_game_move(
+    state: &EditorState,
+    keys: &ButtonInput<KeyCode>,
+    view: &Transform,
+    elapsed: f32,
+) -> Vec3 {
+    if state.keyboard_busy {
+        return Vec3::ZERO;
+    }
+    let forward = view.forward();
+    let right = view.right();
+    let mut direction = Vec3::ZERO;
+    if keys.pressed(KeyCode::KeyW) {
+        direction += *forward;
+    }
+    if keys.pressed(KeyCode::KeyS) {
+        direction -= *forward;
+    }
+    if keys.pressed(KeyCode::KeyA) {
+        direction -= *right;
+    }
+    if keys.pressed(KeyCode::KeyD) {
+        direction += *right;
+    }
+    if keys.pressed(KeyCode::KeyQ) {
+        direction.y -= 1.0;
+    }
+    if keys.pressed(KeyCode::KeyE) {
+        direction.y += 1.0;
+    }
+    let direction = direction.normalize_or_zero();
+    direction * MOVE_SPEED * elapsed
 }
 
 fn read_movement(

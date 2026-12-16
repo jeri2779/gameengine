@@ -11,6 +11,8 @@ use crate::scene_view::SceneCamera;
 const PANEL_WIDTH: f32 = 240.0;
 const NUMBER_SPEED: f32 = 0.1;
 const MENU_DISTANCE: f32 = 5.0;
+const FRAME_WIDTH: f32 = 3.0;
+const PLAY_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 160, 255);
 
 #[derive(Default, PartialEq, Clone, Copy)]
 pub enum EditTool {
@@ -22,6 +24,14 @@ pub enum EditTool {
     Pan,
 }
 
+#[derive(Default, PartialEq, Clone, Copy)]
+pub enum PlayState {
+    #[default]
+    Editing,
+    Playing,
+    Paused,
+}
+
 #[derive(Resource, Default)]
 pub struct EditorState {
     pub scene_rect: Option<egui::Rect>,
@@ -30,6 +40,9 @@ pub struct EditorState {
     pub scene_hovered: bool,
     pub keyboard_busy: bool,
     pub edit_tool: EditTool,
+    pub play_state: PlayState,
+    pub play_pressed: bool,
+    pub pause_pressed: bool,
     menu_origin: Option<egui::Pos2>,
     menu_moved: bool,
 }
@@ -46,22 +59,26 @@ pub fn show_editor(
 ) -> Result {
     let context = contexts.ctx_mut()?;
     let mut ui = make_root(context);
-    show_menu(&mut ui, &mut state, &mut files);
+    let playing = state.play_state != PlayState::Editing;
+    show_menu(&mut ui, &mut state, &mut files, playing);
     show_objects(&mut ui, &mut state, &objects, &files);
     show_properties(&mut ui, &state, &mut objects);
     show_help(&mut ui);
-    show_file_ui(context, &mut files);
+    show_file_ui(context, &mut files, playing);
     let blocked = files.is_blocked();
-    read_shortcuts(context, &mut state, &mut commands, blocked);
+    read_play_keys(context, &mut state, blocked);
+    let edit_blocked = blocked || playing;
+    read_shortcuts(context, &mut state, &mut commands, edit_blocked);
     state.keyboard_busy = context.egui_wants_keyboard_input();
     set_gizmo(&state, &mut options);
     let scene_rect = ui.available_rect_before_wrap();
     state.scene_rect = Some(scene_rect);
+    show_play_frame(&ui, &state, scene_rect);
     let pointer = context.pointer_hover_pos();
     let over_scene = pointer.is_some_and(|position| scene_rect.contains(position));
     let popup_open = egui::Popup::is_any_open(context);
     state.scene_hovered =
-        over_scene && !context.egui_wants_pointer_input() && !popup_open && !blocked;
+        over_scene && !context.egui_wants_pointer_input() && !popup_open && !edit_blocked;
     show_context(context, &mut state, &mut commands);
     let popup_open = egui::Popup::is_any_open(context);
     state.scene_hovered &= !popup_open;
@@ -82,19 +99,21 @@ fn make_root(context: &egui::Context) -> egui::Ui {
     egui::Ui::new(context_copy, id, builder)
 }
 
-fn show_menu(ui: &mut egui::Ui, state: &mut EditorState, files: &mut SceneFiles) {
+fn show_menu(ui: &mut egui::Ui, state: &mut EditorState, files: &mut SceneFiles, playing: bool) {
     let panel = egui::Panel::top("menu");
     panel.show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label("GameEngine");
             ui.separator();
-            show_file_menu(ui, files);
+            show_file_menu(ui, files, playing);
             ui.menu_button("Create", |ui| {
                 show_create(ui, state, ObjectKind::Cube);
                 show_create(ui, state, ObjectKind::Sphere);
                 show_create(ui, state, ObjectKind::Plane);
                 show_create(ui, state, ObjectKind::Empty);
             });
+            ui.separator();
+            show_play(ui, state, playing);
         });
         ui.separator();
         ui.horizontal(|ui| {
@@ -110,9 +129,58 @@ fn show_menu(ui: &mut egui::Ui, state: &mut EditorState, files: &mut SceneFiles)
     });
 }
 
+fn show_play(ui: &mut egui::Ui, state: &mut EditorState, playing: bool) {
+    let paused = state.play_state == PlayState::Paused;
+    let play = ui.selectable_label(playing, "Play [Ctrl+P]");
+    if play.clicked() {
+        state.play_pressed = true;
+    }
+    let pause = ui.selectable_label(paused, "Pause [Ctrl+Shift+P]");
+    if pause.clicked() {
+        state.pause_pressed = true;
+    }
+    if playing {
+        ui.colored_label(PLAY_COLOR, "PLAY MODE");
+    }
+}
+
+fn show_play_frame(ui: &egui::Ui, state: &EditorState, rect: egui::Rect) {
+    if state.play_state == PlayState::Editing {
+        return;
+    }
+    let stroke = egui::Stroke::new(FRAME_WIDTH, PLAY_COLOR);
+    let painter = ui.painter();
+    painter.rect_stroke(
+        rect,
+        egui::CornerRadius::ZERO,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+}
+
+fn read_play_keys(context: &egui::Context, state: &mut EditorState, blocked: bool) {
+    if blocked {
+        return;
+    }
+    let (play_key, pause_key) = context.input_mut(|input| {
+        let pause_keys = egui::Modifiers::CTRL | egui::Modifiers::SHIFT;
+        let pause_key = input.consume_key(pause_keys, egui::Key::P);
+        let play_key = input.consume_key(egui::Modifiers::CTRL, egui::Key::P);
+        (play_key, pause_key)
+    });
+    state.play_pressed |= play_key;
+    state.pause_pressed |= pause_key;
+}
+
+pub fn is_editing(state: Res<EditorState>) -> bool {
+    state.play_state == PlayState::Editing
+}
+
 fn show_create(ui: &mut egui::Ui, state: &mut EditorState, kind: ObjectKind) {
     let label = kind.read_label();
-    let response = ui.button(label);
+    let editing = state.play_state == PlayState::Editing;
+    let button = egui::Button::new(label);
+    let response = ui.add_enabled(editing, button);
     if response.clicked() {
         state.create_kind = Some(kind);
         ui.close();
@@ -344,6 +412,7 @@ fn show_help(ui: &mut egui::Ui) {
             "Hold right + WASD: move view | Q/E: down/up | Alt or Shift: faster",
         );
         ui.label("1/2/3 or W/E/R without right: move/rotate/scale | Scale ring: uniform size");
+        ui.label("Ctrl+P: play/stop | Ctrl+Shift+P: pause | In play: WASD move, Q/E down/up");
         ui.label("Object: left drag | Orbit / Pan tool: left drag | Right click: menu | Right drag: look | Middle drag: pan | Wheel: zoom | Delete: remove");
     });
 }
