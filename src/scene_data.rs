@@ -4,7 +4,7 @@ use bevy::window::PrimaryWindow;
 use serde::{Deserialize, Serialize};
 use transform_gizmo_bevy::{GizmoDragStarted, GizmoDragging, GizmoTarget};
 
-use crate::editor_ui::{EditTool, EditorState};
+use crate::editor_ui::{EditTool, EditorState, PlayState};
 use crate::scene_view::SceneCamera;
 
 const OBJECT_COLOR: Color = Color::srgb(0.65, 0.69, 0.74);
@@ -225,7 +225,8 @@ pub fn sync_targets(
     // This query changes whenever the user creates or deletes scene objects.
     for (entity, has_target) in &objects {
         let navigating = matches!(state.edit_tool, EditTool::Orbit | EditTool::Pan);
-        let selected = state.selected == Some(entity) && !navigating;
+        let editing = state.play_state == PlayState::Editing;
+        let selected = state.selected == Some(entity) && !navigating && editing;
         if selected && !has_target {
             let target = GizmoTarget::default();
             let mut object = commands.entity(entity);

@@ -73,6 +73,10 @@ impl SceneFiles {
         self.pending.is_some() || self.error_text.is_some()
     }
 
+    pub fn is_closing(&self) -> bool {
+        self.request == Some(FileAction::Close)
+    }
+
     fn read_title(&self) -> String {
         let name = self.read_name();
         let marker = match self.dirty {
@@ -101,9 +105,9 @@ impl SceneFiles {
     }
 }
 
-pub fn show_file_menu(ui: &mut egui::Ui, files: &mut SceneFiles) {
+pub fn show_file_menu(ui: &mut egui::Ui, files: &mut SceneFiles, playing: bool) {
     ui.menu_button("File", |ui| {
-        let blocked = files.is_blocked();
+        let blocked = files.is_blocked() || playing;
         ui.add_enabled_ui(!blocked, |ui| {
             show_file_item(ui, files, "New", "Ctrl+N", FileAction::New);
             show_file_item(ui, files, "Open...", "Ctrl+O", FileAction::Open);
@@ -130,14 +134,14 @@ fn show_file_item(
     }
 }
 
-pub fn show_file_ui(context: &egui::Context, files: &mut SceneFiles) {
-    read_file_keys(context, files);
+pub fn show_file_ui(context: &egui::Context, files: &mut SceneFiles, playing: bool) {
+    read_file_keys(context, files, playing);
     show_file_error(context, files);
     show_save_query(context, files);
 }
 
-fn read_file_keys(context: &egui::Context, files: &mut SceneFiles) {
-    if files.is_blocked() {
+fn read_file_keys(context: &egui::Context, files: &mut SceneFiles, playing: bool) {
+    if files.is_blocked() || playing {
         return;
     }
     let action = context.input_mut(|input| {
